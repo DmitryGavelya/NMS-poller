@@ -1,11 +1,12 @@
 package com.nms.poller.kafka;
 
 import java.time.Instant;
+import com.fasterxml.jackson.annotation.JsonProperty;
 
 public record BooleanMetricEvent(
         long deviceId,
         String metricTypeCode,
-        Boolean value,
+        @JsonProperty("booleanValue") Boolean value,
         Instant timestamp,
         PollStatus pollStatus
 ) implements MetricEvent {

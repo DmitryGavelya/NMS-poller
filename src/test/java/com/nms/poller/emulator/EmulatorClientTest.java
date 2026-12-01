@@ -42,10 +42,10 @@ class EmulatorClientTest {
 
     @Test
     void parsesSamplesByTypeDiscriminator() {
-        respond("/devices/1/metrics", 200, """
-                [{"type":"DOUBLE","metric":"cpu_load","value":42.5,"timestamp":"2026-10-20T12:00:00Z"},
-                 {"type":"BOOLEAN","metric":"door_open","value":true,"timestamp":"2026-10-20T12:00:00Z"},
-                 {"type":"STRING","metric":"firmware","value":"1.2","timestamp":"2026-10-20T12:00:00Z"}]
+        respond("/api/emulator/devices/1/metrics", 200, """
+                [{"metricType":"cpu_load","value":42.5,"timestamp":"2026-10-20T12:00:00Z"},
+                 {"metricType":"door_open","value":true,"timestamp":"2026-10-20T12:00:00Z"},
+                 {"metricType":"firmware","value":"1.2","timestamp":"2026-10-20T12:00:00Z"}]
                 """);
 
         StepVerifier.create(client(2).fetchMetrics(1L))
@@ -57,13 +57,13 @@ class EmulatorClientTest {
     }
 
     @Test
-    void sendsRequestedMetricsAsQueryAndFiltersOthers() {
+    void filtersRequestedMetricsLocally() {
         AtomicReference<String> query = new AtomicReference<>();
-        server.createContext("/devices/1/metrics", exchange -> {
+        server.createContext("/api/emulator/devices/1/metrics", exchange -> {
             query.set(exchange.getRequestURI().getRawQuery());
             byte[] body = """
-                    [{"type":"DOUBLE","metric":"cpu_load","value":1},
-                     {"type":"DOUBLE","metric":"memory_load","value":2}]
+                    [{"metricType":"cpu_load","value":1},
+                     {"metricType":"memory_load","value":2}]
                     """.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(200, body.length);
@@ -74,14 +74,29 @@ class EmulatorClientTest {
         StepVerifier.create(client(0).fetchMetrics(1L, Set.of("cpu_load")))
                 .assertNext(samples -> assertThat(samples).containsExactly(new DoubleSample("cpu_load", 1.0, null)))
                 .verifyComplete();
-        assertThat(query.get()).isEqualTo("metric=cpu_load");
+        assertThat(query.get()).isNull();
+    }
+
+    @Test
+    void mapsBackendDeviceIdToEmulatorId() {
+        respond("/api/emulator/devices/101/metrics", 200,
+                "[{\"metricType\":\"CPU_UTILIZATION\",\"value\":17}]");
+        PollerProperties original = TestProps.props("http://127.0.0.1:" + server.getAddress().getPort(), 0);
+        PollerProperties.Emulator e = original.emulator();
+        PollerProperties mapped = new PollerProperties(original.backend(),
+                new PollerProperties.Emulator(e.baseUrl(), e.connectTimeout(), e.timeout(), e.retries(),
+                        e.retryBackoff(), java.util.Map.of(1L, 101L)), original.poll(), original.kafka());
+        EmulatorClient client = new EmulatorClient(new WebClientConfig().emulatorWebClient(WebClient.builder(), mapped), mapped);
+        StepVerifier.create(client.fetchMetrics(1L))
+                .assertNext(samples -> assertThat(samples).containsExactly(new DoubleSample("CPU_UTILIZATION", 17.0, null)))
+                .verifyComplete();
     }
 
     @Test
     void retriesServerErrorsThenSucceeds() {
-        server.createContext("/devices/3/metrics", exchange -> {
+        server.createContext("/api/emulator/devices/3/metrics", exchange -> {
             int n = requests.incrementAndGet();
-            byte[] body = (n < 3 ? "oops" : "[{\"type\":\"DOUBLE\",\"metric\":\"rx_power\",\"value\":-21.3}]")
+            byte[] body = (n < 3 ? "oops" : "[{\"metricType\":\"rx_power\",\"value\":-21.3}]")
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().add("Content-Type", "application/json");
             exchange.sendResponseHeaders(n < 3 ? 503 : 200, body.length);
@@ -98,7 +113,7 @@ class EmulatorClientTest {
 
     @Test
     void doesNotRetryClientErrors() {
-        respond("/devices/404/metrics", 404, "not found");
+        respond("/api/emulator/devices/404/metrics", 404, "not found");
 
         StepVerifier.create(client(2).fetchMetrics(404L))
                 .expectError(WebClientResponseException.NotFound.class)
@@ -108,7 +123,7 @@ class EmulatorClientTest {
 
     @Test
     void failsWhenDeviceDoesNotAnswerInTime() {
-        server.createContext("/devices/2/metrics", exchange -> {
+        server.createContext("/api/emulator/devices/2/metrics", exchange -> {
             requests.incrementAndGet();
             try {
                 Thread.sleep(1_000);

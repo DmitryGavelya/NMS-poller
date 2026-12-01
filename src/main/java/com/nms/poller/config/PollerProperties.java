@@ -8,6 +8,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Duration;
+import java.util.Map;
 
 @Validated
 @ConfigurationProperties(prefix = "nms.poller")
@@ -31,8 +32,13 @@ public record PollerProperties(
             @NotNull Duration connectTimeout,
             @NotNull Duration timeout,
             @Min(0) int retries,
-            @NotNull Duration retryBackoff
+            @NotNull Duration retryBackoff,
+            Map<Long, Long> deviceIds
     ) {
+        public Emulator {
+            deviceIds = deviceIds == null ? Map.of() : Map.copyOf(deviceIds);
+        }
+
     }
 
     public record Poll(

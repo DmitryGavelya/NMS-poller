@@ -17,7 +17,7 @@ import java.util.concurrent.TimeoutException;
 @Component
 public class EmulatorClient {
 
-    private static final ParameterizedTypeReference<List<MetricSample>> SAMPLE_LIST = new ParameterizedTypeReference<>() {
+    private static final ParameterizedTypeReference<List<EmulatorReading>> SAMPLE_LIST = new ParameterizedTypeReference<>() {
     };
 
     private final WebClient emulatorWebClient;
@@ -35,17 +35,14 @@ public class EmulatorClient {
     public Mono<List<MetricSample>> fetchMetrics(long deviceId, Set<String> metrics) {
         return emulatorWebClient.get()
                 .uri(uriBuilder -> {
-                    uriBuilder.path("/devices/{id}/metrics");
-                    if (!metrics.isEmpty()) {
-                        uriBuilder.queryParam("metric", metrics);
-                    }
-                    return uriBuilder.build(deviceId);
+                    uriBuilder.path("/api/emulator/devices/{id}/metrics");
+                    return uriBuilder.build(props.deviceIds().getOrDefault(deviceId, deviceId));
                 })
                 .retrieve()
                 .bodyToMono(SAMPLE_LIST)
                 .defaultIfEmpty(List.of())
-                .map(samples -> metrics.isEmpty() ? samples
-                        : samples.stream().filter(s -> metrics.contains(s.metric())).toList())
+                .map(readings -> readings.stream().map(EmulatorReading::toSample)
+                        .filter(s -> metrics.isEmpty() || metrics.contains(s.metric())).toList())
                 .timeout(props.timeout())
                 .retryWhen(Retry.backoff(props.retries(), props.retryBackoff())
                         .filter(EmulatorClient::isRetryable)

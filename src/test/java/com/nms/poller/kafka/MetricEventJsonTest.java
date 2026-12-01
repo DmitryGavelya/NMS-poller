@@ -27,11 +27,13 @@ class MetricEventJsonTest {
     }
 
     @Test
-    void booleanAndStringEventsKeepPlainValueField() {
+    void booleanAndStringEventsMatchBackendContract() {
         JsonNode bool = mapper.valueToTree(BooleanMetricEvent.success(1L, "DOOR_OPEN", true, TS));
         JsonNode str = mapper.valueToTree(StringMetricEvent.success(1L, "FIRMWARE", "1.2.3", TS));
 
-        assertThat(bool.get("value").isBoolean()).isTrue();
-        assertThat(str.get("value").asString()).isEqualTo("1.2.3");
+        assertThat(bool.get("booleanValue").isBoolean()).isTrue();
+        assertThat(str.get("stringValue").asString()).isEqualTo("1.2.3");
+        assertThat(bool.has("value")).isFalse();
+        assertThat(str.has("value")).isFalse();
     }
 }

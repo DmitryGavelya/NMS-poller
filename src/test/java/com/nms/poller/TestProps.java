@@ -22,7 +22,7 @@ public final class TestProps {
                 new PollerProperties.Backend("http://backend", Duration.ofMinutes(1), Duration.ofMinutes(1),
                         Duration.ofSeconds(1)),
                 new PollerProperties.Emulator(emulatorUrl, Duration.ofMillis(500), Duration.ofMillis(200), retries,
-                        Duration.ofMillis(10)),
+                        Duration.ofMillis(10), java.util.Map.of()),
                 new PollerProperties.Poll(Duration.ofSeconds(1), Duration.ofSeconds(30), 4),
                 new PollerProperties.Kafka(topics(), 1));
     }
